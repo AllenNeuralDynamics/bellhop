@@ -21,7 +21,7 @@ from bellhop.job_templates import TemplateManager
 @pytest.fixture
 def client(tmp_path):
     engine = Engine(db_file=str(tmp_path / "test.db")).start()
-    config = Config(data_dir=tmp_path)
+    config = Config(data_dir=tmp_path, serve_ui=False)
     manager = TemplateManager(config)
 
     app.state.config = config
@@ -54,10 +54,45 @@ def future_job_spec() -> JobSpecification:
 # ---------------------------------------------------------------------------
 
 
-def test_health_check(client):
+def test_health_check_without_ui(client, monkeypatch):
+    def unexpected_ui_check(*args, **kwargs):
+        raise AssertionError("UI check should be skipped when serve_ui is false")
+
+    monkeypatch.setattr("bellhop.api.asyncio.open_connection", unexpected_ui_check)
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"api": "ok", "ui": "disabled"}
+
+
+def test_health_check_with_ui_running(client, monkeypatch):
+    app.state.config.serve_ui = True
+    connection = []
+
+    class Writer:
+        def close(self):
+            connection.append("closed")
+
+    async def open_connection(host, port):
+        connection.append((host, port))
+        return None, Writer()
+
+    monkeypatch.setattr("bellhop.api.asyncio.open_connection", open_connection)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json() == {"api": "ok", "ui": "ok"}
+    assert connection == [("127.0.0.1", app.state.config.ui_port), "closed"]
+
+
+def test_health_check_with_ui_not_running(client, monkeypatch):
+    app.state.config.serve_ui = True
+
+    async def open_connection(host, port):
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr("bellhop.api.asyncio.open_connection", open_connection)
+    response = client.get("/")
+    assert response.status_code == 503
+    assert response.json() == {"api": "ok", "ui": "unavailable"}
 
 
 def test_get_environment(client):

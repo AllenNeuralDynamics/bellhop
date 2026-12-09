@@ -7,7 +7,7 @@ from typing import Annotated
 import uvicorn
 from bellhop_models.database import Job, JobSummary, TaskExecution
 from bellhop_models.specifications import JobSpecification
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from loguru import logger
 from pydantic import ValidationError
@@ -40,8 +40,22 @@ app = FastAPI(
 
 
 @app.get("/", tags=["Health"])
-async def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+async def health_check(response: Response) -> dict[str, str]:
+    config = app.state.config
+    status = {"api": "ok", "ui": "disabled"}
+    if config.serve_ui:
+        try:
+            _, writer = await asyncio.wait_for(
+                asyncio.open_connection("127.0.0.1", config.ui_port),
+                timeout=1,
+            )
+        except (OSError, TimeoutError):
+            status["ui"] = "unavailable"
+            response.status_code = 503
+        else:
+            writer.close()
+            status["ui"] = "ok"
+    return status
 
 
 @app.get("/environment")
