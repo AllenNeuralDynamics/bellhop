@@ -10,7 +10,7 @@ from bellhop import __version__
 from bellhop.api import app as fastapi_app, main
 from bellhop.config import Config
 from bellhop.self_test import run_self_test
-from bellhop.servy import setup_service
+from bellhop.servy import cli_app as service_cli_app
 
 cli_app = App(version=__version__)
 
@@ -52,7 +52,7 @@ def openapi_spec(
 
 
 cli_app.command(run_self_test)
-cli_app.command(setup_service)
+cli_app.command(service_cli_app, 'service')
 
 cli_app.default(main)
 
