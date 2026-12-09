@@ -27,33 +27,24 @@ Once installed, run Bellhop with:
 & "C:\Program Files\AllenInstitute\bellhop\bellhop.exe"
 ```
 
-### Running as a Windows Service (Servy)
+### Install and run as a service
 
-With [Servy](https://github.com/aelassas/servy) installed (`servy-cli.exe`), you can register and manage Bellhop as a Windows service from an elevated (**Administrator**) terminal:
+The Bellhop CLI includes a `service` section that wraps calls to the `servy-cli` to manage the bellhop service. Run `bellhop service install` to construct a service config json based on the current bellhop settings, load it into servy, and start it. The following commands can be used after `bellhop service ...` to manage the service installation through servy.
 
-```powershell
-& "C:\Program Files\AllenInstitute\bellhop\bellhop.exe" service install --start
-& "C:\Program Files\AllenInstitute\bellhop\bellhop.exe" service status
-& "C:\Program Files\AllenInstitute\bellhop\bellhop.exe" service restart
-& "C:\Program Files\AllenInstitute\bellhop\bellhop.exe" service stop
-& "C:\Program Files\AllenInstitute\bellhop\bellhop.exe" service uninstall
-```
+| Command             | Description                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| export-servy-config | Export Bellhop's current service configuration to a file or just to console.         |
+| install             | Write a Servy JSON service configuration and use it to install Bellhop as a service. |
+| make-servy-config   | Write a Servy JSON service configuration based on current bellhop settings           |
+| restart             | Restart the Bellhop service.                                                         |
+| servy-version       | Display the Servy version information.                                               |
+| show                | Show the Bellhop service details.                                                    |
+| start               | Start the Bellhop service.                                                           |
+| status              | Check the status of the Bellhop service.                                             |
+| stop                | Stop the Bellhop service.                                                            |
+| ui                  | Open the Servy Manager UI.                                                           |
+| uninstall           | Uninstall the Bellhop service.                                                       |
 
-Or manage the service programmatically from Python via `bellhop.service`:
-
-```python
-from bellhop.service import (
-    install_service,
-    restart_service,
-    service_status,
-    start_service,
-    stop_service,
-    uninstall_service,
-)
-
-install_service(start=True)
-print(service_status())  # ServiceStatus.RUNNING
-```
 
 ## Usage
 
