@@ -42,7 +42,8 @@ clear_ui_cache:
 	cd packages/bellhop-ui && rm -rf .web
 
 export_ui: clear_ui_cache
-	cd packages/bellhop-ui && set "REFLEX_SSR=false" && set "BELLHOP_UI_API_URL=http://localhost:8311" && uv run reflex export --frontend-only --no-zip
+	bun --version
+	cd packages/bellhop-ui && set "REFLEX_USE_NPM=false" && set "REFLEX_SSR=false" && set "BELLHOP_UI_API_URL=http://localhost:8311" && uv run reflex export --frontend-only --no-zip
 
 build: export_ui
 	uv run pyinstaller src/bellhop/cli.py -n bellhop \

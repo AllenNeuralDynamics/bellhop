@@ -128,6 +128,9 @@ jobs:
       with:
         enable-cache: true
     - uses: extractions/setup-just@v2
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.3.11
         
     - name: Register the personal access token
       run: echo "${{ secrets.gh_token || github.token }}" | gh auth login --with-token
@@ -190,4 +193,15 @@ jobs:
         tag_name: ${{ needs.tag-release.outputs.tag_name }}
         fail_on_unmatched_files: true
         files: ${{ steps.prepare_files.outputs.files }}
+
+  cleanup_failed_release:
+    needs: [tag-release, build_and_release]
+    if: always() && needs.build_and_release.result == 'failure' && needs.tag-release.outputs.tag_already_exists == 'false'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.gh_token || github.token }}
+      TAG_NAME: ${{ needs.tag-release.outputs.tag_name }}
+    steps:
+    - name: Delete failed release and tag
+      run: gh release delete "$env:TAG_NAME" --yes --cleanup-tag
 

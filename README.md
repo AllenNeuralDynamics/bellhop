@@ -63,4 +63,4 @@ If there are any errors during the handoff process (like maybe the LIMS handshak
 ### Building from source
 Bellhop uses pyinstaller to bundle itself as a portable executable.
 
-Run `just build` to compile and build this, and `just test_exe` for a simple build test or `just run_exe` to run the compiled result.
+Install Bun 1.3.11, then run `just build` to compile and build this. Run `just test_exe` for a simple build test or `just run_exe` to run the compiled result.
