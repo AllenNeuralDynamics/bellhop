@@ -15,9 +15,11 @@ thread ends up with an empty handler registry.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import threading
+from importlib.metadata import version
 from pathlib import Path
 
 
@@ -29,7 +31,24 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def _validate_frontend_version(base_dir: Path) -> None:
+    env_file = base_dir / ".web" / "env.json"
+    if not env_file.is_file():
+        raise RuntimeError(
+            "Missing Reflex frontend build metadata. Run `just export_ui` "
+            "when running from source, or `just build` to rebuild the executable."
+        )
+    frontend_version = json.loads(env_file.read_text(encoding="utf-8")).get("REFLEX_VERSION")
+    backend_version = version("reflex")
+    if frontend_version != backend_version:
+        raise RuntimeError(
+            f"Reflex frontend version {frontend_version!r} does not match backend version {backend_version!r}. "
+            "Run `just export_ui` when running from source, or `just build` to rebuild the executable."
+        )
+
+
 def _configure_reflex(base_dir: Path) -> None:
+    _validate_frontend_version(base_dir)
     # Reflex loads rxconfig.py from the current working directory, so run from
     # the project root. bellhop's own paths are absolute, so this is safe.
     os.chdir(base_dir)

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from bellhop import servy
+from bellhop import api, servy
 from bellhop.cli import cli_app
 from bellhop.config import Config
 from bellhop.servy import (
@@ -29,6 +29,7 @@ from bellhop.servy import (
     stop,
     uninstall,
 )
+from bellhop.telemetry import OpenTelemetryConfig
 
 
 def test_resolve_bellhop_executable_frozen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -96,6 +97,37 @@ def test_build_servy_config_defaults(tmp_path: Path):
     assert dto["HeartbeatUrlTimeoutSeconds"] == 5
     assert dto["EnableHeartbeatUrlFlags"] is False
     assert "Parameters" not in dto
+
+
+@pytest.mark.parametrize(
+    "as_model",
+    [False, True],
+)
+def test_nested_otel_cli_and_servy_forwarding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, as_model: bool):
+    monkeypatch.setattr(api.uvicorn, "run", lambda *args, **kwargs: None)
+    for key in ("OTEL_ENABLED", "OTEL_ENDPOINT_OVERRIDE", "OTEL_LOGS_ENDPOINT_OVERRIDE", "OTEL_SERVICE_NAME"):
+        monkeypatch.delenv(key, raising=False)
+    otel_values = {"enabled": False, "endpoint_override": "collector:4317", "service_name": "workstation"}
+    otel = (
+        OpenTelemetryConfig(enabled=False, endpoint_override="collector:4317", service_name="workstation")
+        if as_model
+        else otel_values
+    )
+    options = ServyOptions(executable_path=tmp_path / "bellhop.exe")
+    written = make_servy_config(
+        file=tmp_path / "servy.json", options=options, data_dir=tmp_path, serve_ui=False, otel=otel
+    )
+    payload = json.loads(written.read_text(encoding="utf-8"))
+    otel_json = '{"enabled": false, "endpoint_override": "collector:4317", "service_name": "workstation"}'
+    assert subprocess.list2cmdline(["--otel", otel_json]) in payload["Parameters"]
+    cli_app(
+        ["--data_dir", str(tmp_path), "--serve_ui", "false", "--otel", otel_json],
+        exit_on_error=False,
+        result_action="return_value",
+    )
+    assert not api.app.state.config.otel.enabled
+    assert api.app.state.config.otel.service_name == "workstation"
+    assert api.app.state.config.otel.endpoint_override == "collector:4317"
 
 
 def test_is_administrator_returns_bool():

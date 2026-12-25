@@ -3,6 +3,7 @@ import multiprocessing
 import sys
 import threading
 import uuid
+from contextlib import ExitStack
 
 import loguru
 from apscheduler.jobstores.base import JobLookupError
@@ -10,10 +11,13 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from bellhop_models.database import Job, Task, TaskExecution
 from bellhop_models.specifications import JobSpecification
 from loguru import logger
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode, Tracer
 
 from bellhop.config import Config
 from bellhop.db import DATABASE_FILE, Database
 from bellhop.task_executors import TaskExecutorFn, task_executor_registry
+from bellhop.telemetry import configure_logging, export_logs, start_tracing
 
 
 class Engine:
@@ -152,25 +156,46 @@ def _execute_job(job_id: uuid.UUID, db_file: str, config: Config | None = None) 
         # Runs in a spawned process, so nothing is inherited from the parent;
         # fall back to a Config built from the environment.
         config = Config()
-    logger.remove()
-    logger.add(
-        sys.stderr,
-        format=loguru._defaults.LOGURU_FORMAT + " | {extra}",  # include extra context in format
-        colorize=True,
-    )
+    with ExitStack() as stack:
+        if config.otel.enabled:
+            configure_logging()
+            stack.enter_context(export_logs(config.otel))
+            provider = start_tracing(config.otel)
+            stack.callback(provider.shutdown)
+            tracer = provider.get_tracer(__name__)
+        else:
+            logger.remove()
+            logger.add(
+                sys.stderr,
+                format=loguru._defaults.LOGURU_FORMAT + " | {extra}",
+                colorize=True,
+            )
+            tracer = trace.NoOpTracerProvider().get_tracer(__name__)
+        _run_job(job_id, db_file, config, tracer)
+
+
+def _run_job(job_id: uuid.UUID, db_file: str, config: Config, tracer: Tracer) -> None:
     database = Database(db_file)
     job = database.get_job(job_id)
     if job is None:
         return
 
-    with logger.contextualize(job_name=job.name, job_id=job_id):
+    with (
+        tracer.start_as_current_span("bellhop.job", attributes={"bellhop.job.id": str(job_id)}) as job_span,
+        logger.contextualize(job_name=job.name, job_id=job_id),
+    ):
         logger.info(f"Job '{job.name}' ({job_id}) starting")
         job.state = "In Progress"
         database.update_job(job)
 
         while job.next_task is not None:
             task = job.tasks[job.next_task]
-            with logger.contextualize(task_name=task.name, task_id=task.id):
+            with (
+                tracer.start_as_current_span(
+                    "bellhop.task", attributes={"bellhop.task.id": str(task.id), "bellhop.task.type": task.task_type}
+                ) as task_span,
+                logger.contextualize(task_name=task.name, task_id=task.id),
+            ):
                 logger.info(f"Starting task '{task.name}' [{job.next_task + 1}/{len(job.tasks)}]")
                 task.state = "In Progress"
                 database.update_task(task)
@@ -190,6 +215,8 @@ def _execute_job(job_id: uuid.UUID, db_file: str, config: Config | None = None) 
                         job.state = "In Progress"
                     database.update_job(job)
                 else:
+                    task_span.set_status(Status(StatusCode.ERROR))
+                    job_span.set_status(Status(StatusCode.ERROR))
                     task.state = "Errored"
                     database.update_task(task)
                     job.state = "Errored"
@@ -224,6 +251,7 @@ def _execute_task(task: Task, database: Database, executor_func: TaskExecutorFn,
         executor_func(task.parameters, log_writer, config)
         success = True
     except Exception as e:
+        trace.get_current_span().record_exception(e)
         success = False
         message = repr(e)
     execution.success = success

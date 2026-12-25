@@ -1,4 +1,48 @@
 {
+  "$defs": {
+    "OpenTelemetryConfig": {
+      "additionalProperties": false,
+      "description": "Configure OTLP/gRPC telemetry.\n\nSettings can be supplied via OTEL_-prefixed environment variables.\nEndpoint overrides take precedence over standard OpenTelemetry exporter\nsettings. Logs use the general override unless a logs override is set.\nWith no override, exporters use their environment settings or localhost:4317.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "endpoint_override": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Endpoint Override"
+        },
+        "logs_endpoint_override": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logs Endpoint Override"
+        },
+        "service_name": {
+          "default": "bellhop",
+          "title": "Service Name",
+          "type": "string"
+        }
+      },
+      "title": "OpenTelemetryConfig",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "properties": {
     "data_dir": {
@@ -60,6 +104,9 @@
       "default": 8311,
       "title": "Ui Port",
       "type": "integer"
+    },
+    "otel": {
+      "$ref": "#/$defs/OpenTelemetryConfig"
     },
     "email_from": {
       "default": "bellhop@localhost",

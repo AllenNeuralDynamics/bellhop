@@ -1,7 +1,7 @@
 import asyncio
 import os
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from typing import Annotated
 
 import uvicorn
@@ -16,6 +16,7 @@ from bellhop.config import Config
 from bellhop.dropbox import JobDropbox
 from bellhop.engine import Engine
 from bellhop.job_templates import TemplateManager
+from bellhop.telemetry import configure_logging, export_logs, instrument_api, start_tracing
 
 
 @asynccontextmanager
@@ -267,10 +268,18 @@ def submit_template_job(
 def main(**kwargs) -> None:
     app.state.config = Config(**kwargs)
 
-    if app.state.config.serve_ui:
-        from bellhop_ui.server import start_ui_thread
+    with ExitStack() as stack:
+        if app.state.config.otel.enabled:
+            configure_logging()
+            stack.enter_context(export_logs(app.state.config.otel))
+            provider = start_tracing(app.state.config.otel)
+            stack.callback(provider.shutdown)
+            instrument_api(app, provider)
 
-        start_ui_thread(port=app.state.config.ui_port)
-        logger.info(f"Serving UI on port {app.state.config.ui_port}")
+        if app.state.config.serve_ui:
+            from bellhop_ui.server import start_ui_thread
 
-    uvicorn.run(app, host="0.0.0.0", port=app.state.config.api_port)
+            start_ui_thread(port=app.state.config.ui_port)
+            logger.info(f"Serving UI on port {app.state.config.ui_port}")
+
+        uvicorn.run(app, host="0.0.0.0", port=app.state.config.api_port)

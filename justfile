@@ -79,6 +79,7 @@ build: export_ui
 	--add-data "src/bellhop/resources;src/bellhop/resources" \
 	--add-data "packages/bellhop-ui/.web/build/client;.web/build/client" \
 	--add-data "packages/bellhop-ui/.web/routes.json;.web" \
+	--add-data "packages/bellhop-ui/.web/env.json;.web" \
 	--add-data "packages/bellhop-ui/rxconfig.py;." --noconfirm
 
 test_exe:

@@ -64,3 +64,24 @@ If there are any errors during the handoff process (like maybe the LIMS handshak
 Bellhop uses pyinstaller to bundle itself as a portable executable.
 
 Install Bun 1.3.11, then run `just build` to compile and build this. Run `just test_exe` for a simple build test or `just run_exe` to run the compiled result.
+
+## Observability
+
+Bellhop sends Loguru application logs and traces over OTLP/gRPC to an opentelemetry collector. Telemetry is enabled by default, with service name `bellhop`.
+With no endpoint settings, the exporter defaults to `localhost:4317`.
+Bellhop does not install a collector, Loki, Tempo, or Grafana.
+
+- FastAPI requests have spans.
+- Each job execution has its own trace, with a `bellhop.job` span and a
+  child `bellhop.task` span per task. The job trace is independent of the
+  request that submitted it because the job may run later or after a restart.
+- Job and task IDs are span attributes. Failed tasks and jobs are marked as
+  errors, and task exceptions are recorded.
+- Loguru application logs are exported with active trace context, when
+  present. The stderr log output also includes trace and span IDs in its
+  extra fields while a span is active.
+
+Existing database-backed task logs, including subprocess output, are not
+exported by this pipeline. Bellhop does not export metrics through this
+setup. Export is buffered; failures and forced termination can lose
+telemetry.

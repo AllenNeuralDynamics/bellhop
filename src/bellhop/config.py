@@ -1,8 +1,11 @@
+import json
 from pathlib import Path
 
 from platformdirs import site_data_dir
-from pydantic import model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
+
+from bellhop.telemetry import OpenTelemetryConfig
 
 
 class Config(BaseSettings, validate_default=True):
@@ -15,12 +18,18 @@ class Config(BaseSettings, validate_default=True):
 
     serve_ui: bool = True
     ui_port: int = 8311
+    otel: OpenTelemetryConfig = Field(default_factory=OpenTelemetryConfig)
 
     env_vars_to_show: list[str] = [
         "COMPUTERNAME",
         "AIBS_COMP_ID",
         "BELLHOP_INSTANCE_ID",
     ]  # To identify the location where the API is running
+
+    @field_validator("otel", mode="before")
+    @classmethod
+    def parse_otel_json(cls, value: object) -> object:
+        return json.loads(value) if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def set_defaults_if_not_provided(self) -> "Config":

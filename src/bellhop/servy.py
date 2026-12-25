@@ -34,6 +34,7 @@ from cyclopts import App, Parameter
 from pydantic import BaseModel, ConfigDict, Field
 
 from bellhop.config import Config
+from bellhop.telemetry import OpenTelemetryConfig
 
 DEFAULT_SERVICE_NAME = "Bellhop"
 DEFAULT_DISPLAY_NAME = "Bellhop Service"
@@ -227,6 +228,11 @@ def build_servy_config(
     cli_tokens = list(base_args)
     if forwarded_config_args:
         for key, value in forwarded_config_args.items():
+            if key == "otel":
+                if isinstance(value, OpenTelemetryConfig):
+                    value = json.dumps(value.model_dump(exclude_unset=True))
+                elif isinstance(value, dict):
+                    value = json.dumps(value)
             cli_tokens.extend([f"--{key}", str(value)])
 
     param_parts: list[str] = []
